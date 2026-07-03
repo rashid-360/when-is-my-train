@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchTrains } from './api';
 import StationAutocomplete from './StationAutocomplete';
 import TrainList from './TrainList';
@@ -13,12 +13,22 @@ const MODES = [
 const DEFAULT_FROM = { code: 'NDLS', name: 'NEW DELHI' };
 const DEFAULT_TO = { code: 'HWH', name: 'HOWRAH JN' };
 
+function toMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function formatNow() {
+  return new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 export default function App() {
   const [from, setFrom] = useState(DEFAULT_FROM);
   const [to, setTo] = useState(DEFAULT_TO);
   const [targetTime, setTargetTime] = useState('14:00');
   const [radiusKm, setRadiusKm] = useState('');
   const [mode, setMode] = useState('radiating');
+  const [showAllTrains, setShowAllTrains] = useState(false);
   const [trains, setTrains] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -32,6 +42,16 @@ export default function App() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [from, to, targetTime, mode, radiusKm]);
+
+  // Departure times are always "today" from the boarding station, so
+  // filtering to "later today" is just: departure clock-time >= now.
+  const visibleTrains = useMemo(() => {
+    if (showAllTrains) return trains;
+    const nowMinutes = toMinutes(
+      `${new Date().getHours()}:${new Date().getMinutes()}`
+    );
+    return trains.filter((t) => toMinutes(t.departureTime) >= nowMinutes);
+  }, [trains, showAllTrains]);
 
   return (
     <div className="app">
@@ -80,11 +100,23 @@ export default function App() {
         ))}
       </div>
 
+      <label className="toggle-row">
+        <input
+          type="checkbox"
+          checked={showAllTrains}
+          onChange={(e) => setShowAllTrains(e.target.checked)}
+        />
+        Show all trains, including ones that already departed today
+      </label>
+      {!showAllTrains && (
+        <p className="radius-note">Only showing trains departing after {formatNow()} today.</p>
+      )}
+
       {error && <p className="error">{error}</p>}
       {loading ? (
         <p className="empty-state">Loading…</p>
       ) : (
-        <TrainList trains={trains} mode={mode} to={to} />
+        <TrainList trains={visibleTrains} mode={mode} to={to} />
       )}
     </div>
   );

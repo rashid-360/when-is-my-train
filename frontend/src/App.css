@@ -104,6 +104,20 @@ h1 {
   font-size: 0.8rem;
 }
 
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: #ccc;
+  margin-bottom: 0.35rem;
+  cursor: pointer;
+}
+
+.toggle-row input {
+  cursor: pointer;
+}
+
 .mode-switcher {
   display: flex;
   gap: 0.5rem;

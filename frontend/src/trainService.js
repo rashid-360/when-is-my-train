@@ -1,10 +1,27 @@
-import stations from '../data/stations.json' with { type: 'json' };
-import schedules from '../data/schedules.json' with { type: 'json' };
-
 const MINUTES_PER_DAY = 24 * 60;
 const EARTH_RADIUS_KM = 6371;
+const MAX_STATION_RESULTS = 25;
 
-const stationsByCode = new Map(stations.map((s) => [s.code, s]));
+let dataPromise = null;
+let stations = [];
+let schedules = [];
+let stationsByCode = new Map();
+
+// Both JSON files are static assets in /public/data — fetched once and
+// cached in memory for the lifetime of the page.
+function loadData() {
+  if (!dataPromise) {
+    dataPromise = Promise.all([
+      fetch('/data/stations.json').then((r) => r.json()),
+      fetch('/data/schedules.json').then((r) => r.json()),
+    ]).then(([stationsData, schedulesData]) => {
+      stations = stationsData;
+      schedules = schedulesData;
+      stationsByCode = new Map(stations.map((s) => [s.code, s]));
+    });
+  }
+  return dataPromise;
+}
 
 function toMinutes(hhmm) {
   const [h, m] = hhmm.split(':').map(Number);
@@ -27,9 +44,7 @@ function haversineKm(a, b) {
 }
 
 // Returns a Map<stationCode, distanceKm> of every station within radiusKm of
-// centerCode, including the center station itself at distance 0. Stations
-// with no known coordinates can't be measured, so only the center (if
-// radiusKm is falsy) or geo-located stations are included.
+// centerCode, including the center station itself at distance 0.
 function getStationsWithinRadius(centerCode, radiusKm) {
   const result = new Map([[centerCode, 0]]);
   if (!radiusKm) return result;
@@ -45,9 +60,8 @@ function getStationsWithinRadius(centerCode, radiusKm) {
   return result;
 }
 
-const MAX_STATION_RESULTS = 25;
-
-export function getStations(query) {
+export async function getStations(query) {
+  await loadData();
   if (!query) return stations.slice(0, MAX_STATION_RESULTS);
   const q = query.trim().toLowerCase();
   if (!q) return stations.slice(0, MAX_STATION_RESULTS);
@@ -75,7 +89,8 @@ export function getStations(query) {
 // radiusKm is set) at any station within radiusKm of `toCode`. Reports
 // arrival time relative to a target HH:MM, and which actual station it
 // arrived at when the radius pulled in a nearby alternative.
-export function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', radiusKm = 0 }) {
+export async function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', radiusKm = 0 }) {
+  await loadData();
   if (!fromCode || !toCode || !targetTime) {
     throw new Error('fromCode, toCode and targetTime are required');
   }
@@ -88,9 +103,7 @@ export function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', r
     if (fromIndex === -1) continue;
 
     // Among stops within the radius, pick the one closest to the actual
-    // target — not just the first one reached. A route can brush the edge
-    // of the radius circle at a distant, unrelated station long before it
-    // reaches the target area, and that shouldn't win over the real thing.
+    // target — not just the first one reached.
     let toIndex = -1;
     let bestDistance = Infinity;
     for (let i = fromIndex + 1; i < train.stops.length; i++) {
@@ -110,8 +123,6 @@ export function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', r
     const originAbs = absoluteMinutes(originStop);
     const destAbs = absoluteMinutes(destStop);
 
-    // Express the destination arrival relative to the target time on its own day,
-    // then find the signed difference in minutes (negative = arrives early).
     const destDayOffset = Math.floor(destAbs / MINUTES_PER_DAY);
     const destArrivalMinutesOfDay = destAbs - destDayOffset * MINUTES_PER_DAY;
     const diffMinutes = destArrivalMinutesOfDay - targetMinutes;
@@ -136,16 +147,12 @@ export function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', r
 
   if (mode === 'earliest') return results;
   if (mode === 'latest') return [...results].reverse();
-
-  // 'radiating' mode: same chronological order as 'earliest', but the caller
-  // (frontend) uses `diffMinutes` to auto-scroll/center on the closest match.
   return results;
 }
 
 export function colorForDiff(diffMinutes) {
-  // Green at 0 minutes off, fading to red by +/- 4 hours (240 min) or more.
   const maxSpread = 240;
   const t = Math.min(Math.abs(diffMinutes) / maxSpread, 1);
-  const hue = 120 * (1 - t); // 120 = green, 0 = red
+  const hue = 120 * (1 - t);
   return `hsl(${hue.toFixed(0)}, 70%, 45%)`;
 }
