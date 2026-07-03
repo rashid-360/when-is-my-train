@@ -1,22 +1,27 @@
 const MINUTES_PER_DAY = 24 * 60;
 const EARTH_RADIUS_KM = 6371;
 const MAX_STATION_RESULTS = 25;
+const SCHEDULE_CHUNK_COUNT = 4;
 
 let dataPromise = null;
 let stations = [];
 let schedules = [];
 let stationsByCode = new Map();
 
-// Both JSON files are static assets in /public/data — fetched once and
-// cached in memory for the lifetime of the page.
+// Static assets in /public/data, fetched once and cached in memory for the
+// lifetime of the page. schedules.json is split into chunks because
+// Cloudflare Workers rejects any single static asset over 25 MiB.
 function loadData() {
   if (!dataPromise) {
+    const scheduleChunks = Array.from({ length: SCHEDULE_CHUNK_COUNT }, (_, i) =>
+      fetch(`/data/schedules-${i}.json`).then((r) => r.json())
+    );
     dataPromise = Promise.all([
       fetch('/data/stations.json').then((r) => r.json()),
-      fetch('/data/schedules.json').then((r) => r.json()),
-    ]).then(([stationsData, schedulesData]) => {
+      Promise.all(scheduleChunks),
+    ]).then(([stationsData, scheduleChunkData]) => {
       stations = stationsData;
-      schedules = schedulesData;
+      schedules = scheduleChunkData.flat();
       stationsByCode = new Map(stations.map((s) => [s.code, s]));
     });
   }
