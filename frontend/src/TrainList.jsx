@@ -62,6 +62,11 @@ export default function TrainList({ trains, mode, from, to }) {
               <span className="train-name">{t.trainName}</span>
               <span className="train-number">#{t.trainNumber}</span>
             </div>
+            {t.mayNotRunDaily && (
+              <div className="train-card-frequency-badge">
+                ⚠ name suggests reduced frequency — may not run daily
+              </div>
+            )}
             <div className="train-card-times">
               <span>
                 Dep {formatTime12h(t.departureTime)} · {formatDateLabel(0)}

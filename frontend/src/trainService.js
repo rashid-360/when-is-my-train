@@ -3,6 +3,11 @@ const EARTH_RADIUS_KM = 6371;
 const MAX_STATION_RESULTS = 25;
 const SCHEDULE_CHUNK_COUNT = 4;
 
+// This dataset has no running-days/frequency field at all (checked every
+// source file), so this is just a weak heuristic off naming convention —
+// incomplete, since plenty of non-daily trains don't say so in the name.
+const REDUCED_FREQUENCY_NAME_PATTERN = /\b(weekly|bi-?weekly|special)\b/i;
+
 let dataPromise = null;
 let stations = [];
 let schedules = [];
@@ -170,6 +175,7 @@ export async function findTrains({
       arrivalStationCode: destStop.stationCode,
       arrivalStationName: arrivalStation?.name ?? destStop.stationCode,
       distanceFromTargetKm: best.toDistance,
+      mayNotRunDaily: REDUCED_FREQUENCY_NAME_PATTERN.test(train.trainName),
     });
   }
 

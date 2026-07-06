@@ -194,6 +194,21 @@ h1 {
   font-weight: 600;
 }
 
+.train-card-frequency-badge {
+  font-size: 0.75rem;
+  color: #e0a800;
+  font-weight: 600;
+}
+
+.disclaimer {
+  font-size: 0.78rem;
+  color: #888;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 1rem;
+}
+
 .empty-state {
   color: #888;
   text-align: center;

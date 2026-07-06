@@ -59,6 +59,13 @@ export default function App() {
       <h1>When Is My Train</h1>
       <p className="subtitle">Enter where you want to go and when you want to get there.</p>
 
+      <p className="disclaimer">
+        This schedule data doesn't include which days of the week each train runs — some trains
+        listed don't operate daily. Trains flagged "may not run daily" have a name suggesting
+        reduced frequency (e.g. "Weekly", "Special"), but that signal is incomplete. Verify on
+        NTES/IRCTC before traveling.
+      </p>
+
       <form className="search-form" onSubmit={(e) => e.preventDefault()}>
         <StationAutocomplete label="From" value={from} onChange={setFrom} />
         <StationAutocomplete label="To" value={to} onChange={setTo} />
