@@ -27,6 +27,7 @@ export default function App() {
   const [to, setTo] = useState(DEFAULT_TO);
   const [targetTime, setTargetTime] = useState('14:00');
   const [radiusKm, setRadiusKm] = useState('');
+  const [fromRadiusKm, setFromRadiusKm] = useState('');
   const [mode, setMode] = useState('radiating');
   const [showAllTrains, setShowAllTrains] = useState(false);
   const [trains, setTrains] = useState([]);
@@ -37,11 +38,11 @@ export default function App() {
     if (!from || !to || !targetTime) return;
     setLoading(true);
     setError('');
-    fetchTrains({ from: from.code, to: to.code, targetTime, mode, radiusKm })
+    fetchTrains({ from: from.code, to: to.code, targetTime, mode, radiusKm, fromRadiusKm })
       .then(setTrains)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [from, to, targetTime, mode, radiusKm]);
+  }, [from, to, targetTime, mode, radiusKm, fromRadiusKm]);
 
   // Departure times are always "today" from the boarding station, so
   // filtering to "later today" is just: departure clock-time >= now.
@@ -72,7 +73,18 @@ export default function App() {
         </label>
 
         <label>
-          Nearby radius (km)
+          Nearby radius for origin (km)
+          <input
+            type="number"
+            min="0"
+            placeholder="e.g. 20"
+            value={fromRadiusKm}
+            onChange={(e) => setFromRadiusKm(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Nearby radius for destination (km)
           <input
             type="number"
             min="0"
@@ -82,9 +94,12 @@ export default function App() {
           />
         </label>
       </form>
-      {radiusKm > 0 && (
+      {(fromRadiusKm > 0 || radiusKm > 0) && (
         <p className="radius-note">
-          Including stations within {radiusKm} km of {to.name} ({to.code}).
+          {fromRadiusKm > 0 &&
+            `Including stations within ${fromRadiusKm} km of ${from.name} (${from.code})`}
+          {fromRadiusKm > 0 && radiusKm > 0 && ' and '}
+          {radiusKm > 0 && `within ${radiusKm} km of ${to.name} (${to.code})`}.
         </p>
       )}
 
@@ -116,7 +131,7 @@ export default function App() {
       {loading ? (
         <p className="empty-state">Loading…</p>
       ) : (
-        <TrainList trains={visibleTrains} mode={mode} to={to} />
+        <TrainList trains={visibleTrains} mode={mode} from={from} to={to} />
       )}
     </div>
   );

@@ -90,40 +90,61 @@ export async function getStations(query) {
   return scored.slice(0, MAX_STATION_RESULTS).map((x) => x.station);
 }
 
-// Finds trains that stop at `fromCode`, then later stop at `toCode` or (when
-// radiusKm is set) at any station within radiusKm of `toCode`. Reports
-// arrival time relative to a target HH:MM, and which actual station it
-// arrived at when the radius pulled in a nearby alternative.
-export async function findTrains({ fromCode, toCode, targetTime, mode = 'radiating', radiusKm = 0 }) {
+// Finds trains that stop near `fromCode` (within fromRadiusKm) and later stop
+// near `toCode` (within radiusKm), picking whichever nearby station on each
+// end is closest to the actual target — not just the first one reached.
+// Each train appears at most once, even if several nearby stations match.
+export async function findTrains({
+  fromCode,
+  toCode,
+  targetTime,
+  mode = 'radiating',
+  radiusKm = 0,
+  fromRadiusKm = 0,
+}) {
   await loadData();
   if (!fromCode || !toCode || !targetTime) {
     throw new Error('fromCode, toCode and targetTime are required');
   }
   const targetMinutes = toMinutes(targetTime);
+  const fromSet = getStationsWithinRadius(fromCode, fromRadiusKm);
   const toSet = getStationsWithinRadius(toCode, radiusKm);
 
   const results = [];
   for (const train of schedules) {
-    const fromIndex = train.stops.findIndex((s) => s.stationCode === fromCode);
-    if (fromIndex === -1) continue;
+    // Single pass over the route: track the closest-to-target origin
+    // candidate seen so far, and whenever a destination candidate turns up
+    // after it, keep the pair with the closest destination match (ties
+    // broken by closest origin match).
+    let bestFrom = null; // { index, distance }
+    let best = null; // { fromIndex, fromDistance, toIndex, toDistance }
 
-    // Among stops within the radius, pick the one closest to the actual
-    // target — not just the first one reached.
-    let toIndex = -1;
-    let bestDistance = Infinity;
-    for (let i = fromIndex + 1; i < train.stops.length; i++) {
+    for (let i = 0; i < train.stops.length; i++) {
       const code = train.stops[i].stationCode;
-      if (!toSet.has(code)) continue;
-      const distance = toSet.get(code);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        toIndex = i;
+      if (fromSet.has(code)) {
+        const distance = fromSet.get(code);
+        if (!bestFrom || distance < bestFrom.distance) bestFrom = { index: i, distance };
+      }
+      if (bestFrom && toSet.has(code) && i > bestFrom.index) {
+        const distance = toSet.get(code);
+        if (
+          !best ||
+          distance < best.toDistance ||
+          (distance === best.toDistance && bestFrom.distance < best.fromDistance)
+        ) {
+          best = {
+            fromIndex: bestFrom.index,
+            fromDistance: bestFrom.distance,
+            toIndex: i,
+            toDistance: distance,
+          };
+        }
       }
     }
-    if (toIndex === -1) continue;
+    if (!best) continue;
 
-    const originStop = train.stops[fromIndex];
-    const destStop = train.stops[toIndex];
+    const originStop = train.stops[best.fromIndex];
+    const destStop = train.stops[best.toIndex];
 
     const originAbs = absoluteMinutes(originStop);
     const destAbs = absoluteMinutes(destStop);
@@ -132,6 +153,7 @@ export async function findTrains({ fromCode, toCode, targetTime, mode = 'radiati
     const destArrivalMinutesOfDay = destAbs - destDayOffset * MINUTES_PER_DAY;
     const diffMinutes = destArrivalMinutesOfDay - targetMinutes;
 
+    const originStation = stationsByCode.get(originStop.stationCode);
     const arrivalStation = stationsByCode.get(destStop.stationCode);
 
     results.push({
@@ -142,9 +164,12 @@ export async function findTrains({ fromCode, toCode, targetTime, mode = 'radiati
       arrivalDayOffset: destDayOffset - originStop.dayOffset,
       travelMinutes: destAbs - originAbs,
       diffMinutes,
+      originStationCode: originStop.stationCode,
+      originStationName: originStation?.name ?? originStop.stationCode,
+      distanceFromOriginKm: best.fromDistance,
       arrivalStationCode: destStop.stationCode,
       arrivalStationName: arrivalStation?.name ?? destStop.stationCode,
-      distanceFromTargetKm: toSet.get(destStop.stationCode) ?? 0,
+      distanceFromTargetKm: best.toDistance,
     });
   }
 

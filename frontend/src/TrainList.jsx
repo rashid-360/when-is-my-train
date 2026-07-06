@@ -29,7 +29,7 @@ function formatDateLabel(dayOffset) {
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-export default function TrainList({ trains, mode, to }) {
+export default function TrainList({ trains, mode, from, to }) {
   const itemRefs = useRef({});
   const listRef = useRef(null);
 
@@ -49,6 +49,7 @@ export default function TrainList({ trains, mode, to }) {
   return (
     <ul className="train-list" ref={listRef}>
       {trains.map((t) => {
+        const departedFromOrigin = from && t.originStationCode === from.code;
         const arrivedAtTarget = to && t.arrivalStationCode === to.code;
         return (
           <li
@@ -68,6 +69,14 @@ export default function TrainList({ trains, mode, to }) {
               <span>
                 Arr {formatTime12h(t.arrivalTime)} · {formatDateLabel(t.arrivalDayOffset)}
               </span>
+            </div>
+            <div
+              className={departedFromOrigin ? 'train-card-station' : 'train-card-station nearby'}
+            >
+              Departs from {t.originStationName} ({t.originStationCode})
+              {!departedFromOrigin && from
+                ? ` — ${t.distanceFromOriginKm.toFixed(1)} km from ${from.name}`
+                : ''}
             </div>
             <div className={arrivedAtTarget ? 'train-card-station' : 'train-card-station nearby'}>
               Arrives at {t.arrivalStationName} ({t.arrivalStationCode})
